@@ -4,3 +4,4 @@ Payload/
 *.ipa
 .DS_Store
 ferramentas/saida/
+Resources/Assets.xcassets/AppIcon.appiconset/icon-1024.png
