@@ -187,6 +187,18 @@ private func shutterValues(_ f: FormatInfo) -> [Double] {
     shutterDenoms.map { 1 / $0 }.filter { $0 <= f.maxShutter + 1e-6 && $0 >= f.minShutter - 1e-9 }
 }
 
+// Lista de valores de uma régua (de "from" a "to", passo "by", arredondada).
+func steps(from: Double, to: Double, by step: Double, decimals: Int) -> [Double] {
+    var out: [Double] = []
+    let scale: Double = pow(10, Double(decimals))
+    var v: Double = from
+    while v <= to + step * 0.01 {
+        out.append((v * scale).rounded() / scale)
+        v += step
+    }
+    return out
+}
+
 private func modeIndex(_ m: AVCaptureDevice.ExposureMode) -> Int {
     m == .custom ? 1 : m == .locked ? 2 : 0
 }
@@ -236,7 +248,7 @@ struct EVControl: View {
     @EnvironmentObject var engine: CameraEngine
     var body: some View {
         let l = engine.live
-        let values = stride(from: Double(l.minBias), through: Double(l.maxBias) + 0.001, by: 1.0 / 3.0).map { ($0 * 100).rounded() / 100 }
+        let values: [Double] = steps(from: Double(l.minBias), to: Double(l.maxBias), by: 1.0 / 3.0, decimals: 2)
         Dial(values: values, current: Double(l.bias), labelEvery: 3, disabled: l.exposureMode == .custom, format: { evText(Float($0)) }) { engine.setBias(Float($0)) }
         HStack {
             Button("Zerar") { engine.setBias(0) }.buttonStyle(PlainButtonStyleCC(compact: true))
@@ -267,10 +279,10 @@ struct WBControl: View {
                 }
             }
             Caption("Temperatura")
-            Dial(values: stride(from: 2000.0, through: 10000.0, by: 100.0).map { $0 }, current: Double(l.temperature), labelEvery: 10,
+            Dial(values: steps(from: 2000, to: 10000, by: 100, decimals: 0), current: Double(l.temperature), labelEvery: 10,
                  format: { "\(Int($0))K" }) { engine.setWB(temperature: Float($0), tint: l.tint) }
             Caption("Tint (verde − / magenta +)")
-            Dial(values: stride(from: -100.0, through: 100.0, by: 5.0).map { $0 }, current: Double(l.tint), labelEvery: 4,
+            Dial(values: steps(from: -100, to: 100, by: 5, decimals: 0), current: Double(l.tint), labelEvery: 4,
                  format: { $0 > 0 ? "+\(Int($0))" : "\(Int($0))" }) { engine.setWB(temperature: l.temperature, tint: Float($0)) }
         }
     }
@@ -292,7 +304,7 @@ struct FocusControl: View {
             }
         }
         if l.canManualFocus {
-            Dial(values: stride(from: 0.0, through: 1.0, by: 0.01).map { $0 }, current: Double(l.lensPosition), labelEvery: 10,
+            Dial(values: steps(from: 0, to: 1, by: 0.01, decimals: 2), current: Double(l.lensPosition), labelEvery: 10,
                  format: { String(format: "%.2f", $0).replacingOccurrences(of: ".", with: ",") }) { engine.setLensPosition(Float($0)) }
             Hint(text: "0 é o mais perto, 1 é o infinito. A escala é da lente, não está em metros.")
         } else {
@@ -310,7 +322,7 @@ struct ZoomControl: View {
         if l.maxZoom <= l.minZoom + 0.01 {
             Unavailable(what: "Zoom")
         } else {
-            Dial(values: stride(from: Double(l.minZoom), through: Double(l.maxZoom), by: 0.1).map { ($0 * 10).rounded() / 10 }, current: Double(l.zoom), labelEvery: 10,
+            Dial(values: steps(from: Double(l.minZoom), to: Double(l.maxZoom), by: 0.1, decimals: 1), current: Double(l.zoom), labelEvery: 10,
                  format: { String(format: "%.1f×", $0).replacingOccurrences(of: ".", with: ",") }) { engine.setZoom(CGFloat($0)) }
             Hint(text: "Também dá para usar dois dedos sobre a imagem. Zoom acima de 2× nesta lente é ampliação digital.")
         }
