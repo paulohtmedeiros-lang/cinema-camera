@@ -19,6 +19,7 @@ struct CinemaCameraApp: App {
                 .environmentObject(app.audio)
                 .environmentObject(app.settings)
                 .environmentObject(app.scopes)
+                .environmentObject(app.level)
                 .preferredColorScheme(.dark)
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)

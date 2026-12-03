@@ -60,6 +60,7 @@ struct CameraScreen: View {
             .environmentObject(app.audio)
             .environmentObject(app.settings)
             .environmentObject(app.scopes)
+            .environmentObject(app.level)
             .presentationDetents([.large])
             .preferredColorScheme(.dark)
         }
@@ -138,6 +139,8 @@ struct StatusBar: View {
         .padding(.horizontal, compact ? 6 : 12)
         .frame(maxWidth: compact ? .infinity : nil, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Toque para ajustar")
     }
 }
 
@@ -231,6 +234,10 @@ struct Viewfinder: View {
                     Text("Este aparelho não conseguiu iniciar o monitor.").foregroundStyle(Theme.secondary)
                 }
                 GuidesOverlay(prefs: settings.p, videoSize: app.videoSize, focusPoint: app.focusPoint)
+                if settings.p.level { LevelOverlay().allowsHitTesting(false) }
+                CaptureButtonListener(enabled: settings.p.volumeRecord) { app.toggleRecord() }
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
 
                 // camada de toque: foco e pinça (fica abaixo da gaveta, para a gaveta rolar livre)
                 Color.clear
@@ -415,10 +422,10 @@ struct ToolRail: View {
         let items: [(ControlID, String, String, Bool)] = [
             (.peaking, "scope", "Peaking", p.peaking),
             (.zebra, "circle.lefthalf.filled", "Zebra", p.zebra),
-            (.histogram, "chart.bar.xaxis", "Histog.", p.histogram),
             (.guides, "aspectratio", "Guias", p.guideID != "off"),
             (.grid, "squareshape.split.3x3", "Grade", p.grid != .none || p.safeAreas),
-            (.look, "camera.filters", "Look", app.lookActive),
+            (.look, "camera.filters", "Cores", app.lookActive),
+            (.more, "ellipsis", "Mais", p.falseColor || p.level || p.desqueeze > 1 || app.torchOn),
         ]
         let layout = vertical ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 4))
         return layout {
@@ -435,6 +442,8 @@ struct ToolRail: View {
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(open == item.0 ? Theme.warning : .clear, lineWidth: 1.5))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(item.2)
+                .accessibilityValue(item.3 ? "ligado" : "desligado")
             }
         }
         .padding(vertical ? 7 : 8)

@@ -53,6 +53,19 @@ fragment float4 monitorFragment(VOut in [[stage_in]],
         col = mix(c, lut.sample(s, lc).rgb, u.lutMix);
     }
 
+    if (u.flags & 8u) {
+        // falsa cor: cada faixa de exposição ganha uma cor; o resto fica em cinza
+        float y = dot(c, kLuma);
+        float3 fc = float3(y * 0.85);
+        if (y < 0.025) fc = float3(0.45, 0.1, 0.6);
+        else if (y < 0.10) fc = float3(0.1, 0.35, 0.95);
+        else if (y >= 0.38 && y < 0.46) fc = float3(0.25, 0.8, 0.3);
+        else if (y >= 0.58 && y < 0.68) fc = float3(0.95, 0.55, 0.65);
+        else if (y >= 0.97) fc = float3(0.95, 0.15, 0.1);
+        else if (y >= 0.90) fc = float3(0.98, 0.85, 0.15);
+        col = fc;
+    }
+
     if (u.flags & 2u) {
         float y = dot(c, kLuma);
         if (y >= u.zebraThreshold) {

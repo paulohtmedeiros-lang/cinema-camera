@@ -26,6 +26,8 @@ struct MonitorSettings {
     var zebraThreshold: Float = 0.95
     var mirror = false
     var lutMix: Float = 0
+    var falseColor = false
+    var desqueeze: Float = 1
 }
 
 final class MonitorRenderer: NSObject, MTKViewDelegate {
@@ -118,7 +120,7 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
 
         let ds = view.drawableSize
         let viewAspect = Float(ds.width / max(ds.height, 1))
-        let bufAspect = Float(w) / Float(max(h, 1))
+        let bufAspect = Float(w) / Float(max(h, 1)) * max(settings.desqueeze, 1)
         var u = MonitorUniforms()
         if bufAspect > viewAspect {
             u.scale = SIMD2<Float>(1, viewAspect / bufAspect)
@@ -135,7 +137,7 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         u.peakThreshold = s.peakThreshold
         u.zebraThreshold = s.zebraThreshold
         u.time = Float(CACurrentMediaTime() - start)
-        u.flags = (s.peaking ? 1 : 0) | (s.zebra ? 2 : 0) | (s.mirror ? 4 : 0)
+        u.flags = (s.peaking ? 1 : 0) | (s.zebra ? 2 : 0) | (s.mirror ? 4 : 0) | (s.falseColor ? 8 : 0)
 
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         pass.colorAttachments[0].loadAction = .clear

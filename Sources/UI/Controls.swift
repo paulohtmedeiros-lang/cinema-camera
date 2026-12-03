@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // (modo completo) e no Painel de controles (com as explicações sempre visíveis).
 
 enum ControlID: String, Identifiable, CaseIterable {
-    case format, iso, shutter, ev, wb, focus, zoom, audio, peaking, zebra, histogram, guides, grid, look
+    case format, iso, shutter, ev, wb, focus, zoom, audio, peaking, zebra, histogram, guides, grid, look, more
     var id: String { rawValue }
 
     var title: String {
@@ -24,7 +24,8 @@ enum ControlID: String, Identifiable, CaseIterable {
         case .histogram: return "Histograma"
         case .guides: return "Enquadramento"
         case .grid: return "Grade"
-        case .look: return "Look"
+        case .look: return "Cores e looks"
+        case .more: return "Mais opções"
         }
     }
 
@@ -42,6 +43,7 @@ enum ControlID: String, Identifiable, CaseIterable {
         case .zebra: return "Listras sobre o que passa do limite de exposição. Em 95–100% mostra o que vai estourar e perder detalhe."
         case .histogram: return "Distribuição da luz: à esquerda as sombras, à direita as altas luzes. Barra vermelha à direita é parte estourada; azul à esquerda, pretos sem detalhe."
         case .guides: return "Linhas da proporção final do filme sobre a imagem. Não mudam o arquivo; para gerar o recorte, use Exportar na biblioteca."
+        case .more: return "Atalhos de um toque para as ferramentas do monitor e da câmera."
         case .grid: return "Linhas para compor a cena. Terços: coloque o assunto nos cruzamentos. Proporção áurea: parecida, um pouco mais perto do centro. As linhas só aparecem no monitor."
         case .look: return "Aparência de cor no monitor. O arquivo sai com a imagem original da câmera, pronta para corrigir na edição, a não ser que você ligue \"Gravar com o look\"."
         }
@@ -68,6 +70,7 @@ struct ControlContent: View {
             case .histogram: Toggle("Mostrar histograma", isOn: $settings.p.histogram).tint(Theme.accent)
             case .guides: GuidesControl()
             case .grid: GridControl()
+            case .more: MoreControl()
             case .look: LookControl()
             }
         }
@@ -488,6 +491,47 @@ struct GuidesControl: View {
         Caption("Escurecer fora da guia")
         Slider(value: $settings.p.guideOpacity, in: 0...1).tint(Theme.accent)
         Hint(text: "A grade (terços, áurea e outras) fica no botão Grade.")
+    }
+}
+
+struct MoreControl: View {
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var engine: CameraEngine
+    private let columns = [GridItem(.adaptive(minimum: 104), spacing: 8)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            quick("scope", "Peaking", settings.p.peaking) { settings.p.peaking.toggle() }
+            quick("circle.lefthalf.filled", "Zebra", settings.p.zebra) { settings.p.zebra.toggle() }
+            quick("paintpalette", "Falsa cor", settings.p.falseColor) { settings.p.falseColor.toggle() }
+            quick("chart.bar.xaxis", "Histograma", settings.p.histogram) { settings.p.histogram.toggle() }
+            quick("level", "Nível", settings.p.level) { settings.p.level.toggle() }
+            if engine.hasTorch {
+                quick(app.torchOn ? "flashlight.on.fill" : "flashlight.off.fill", "Lanterna", app.torchOn) { app.toggleTorch() }
+            }
+            quick("speaker.wave.2", "Gravar no volume", settings.p.volumeRecord) { settings.p.volumeRecord.toggle() }
+            quick("lock.rotation", "Travar giro", settings.p.lockOrientation) { settings.p.lockOrientation.toggle() }
+            quick("plus.magnifyingglass", "Zoom", false) { app.show("Use dois dedos sobre a imagem, ou o Painel.", .info) }
+        }
+        Caption("Desanamorfizar (lente anamórfica)")
+        Segmented(options: [(1.0, "1×"), (1.33, "1,33×"), (1.5, "1,5×"), (1.8, "1,8×"), (2.0, "2×")], selection: settings.p.desqueeze) { settings.p.desqueeze = $0 }
+        Hint(text: "Falsa cor: roxo e azul são sombras sem detalhe, verde é o meio-tom, rosa é bom para pele, amarelo e vermelho estão estourando. Desanamorfizar só estica o monitor; o arquivo sai como foi filmado.")
+    }
+
+    private func quick(_ icon: String, _ label: String, _ on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 20, weight: .medium))
+                Text(label).font(.rounded(12, .medium)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .foregroundStyle(on ? Color.black : Theme.label)
+            .background(on ? Theme.label : Theme.surface2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(on ? "ligado" : "desligado")
     }
 }
 

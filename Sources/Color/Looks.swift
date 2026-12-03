@@ -25,6 +25,7 @@ struct LookParams {
     var lift: Float = 0
     var top: Float = 1
     var warmBoost: Float = 0
+    var finalGain: [Float] = [1, 1, 1] // aplicado no fim (tinge o preto e branco, por exemplo)
 }
 
 enum Looks {
@@ -58,6 +59,7 @@ enum Looks {
             }
             c = saturate(c, p.sat)
             c = c.map { p.lift + clamp01($0) * (p.top - p.lift) }
+            c = [c[0] * p.finalGain[0], c[1] * p.finalGain[1], c[2] * p.finalGain[2]]
             return c.map { clamp01($0) }
         }
     }
@@ -80,6 +82,28 @@ enum Looks {
                    transform: make(LookParams(gain: [0.95, 1.0, 1.04], contrast: 1.2, shadow: [-0.012, 0.016, 0.01], highlight: [-0.01, 0, 0.02], sat: 0.66))),
         LookPreset(id: "vintage", name: "Vintage Film", detail: "Película antiga: baixo contraste, pretos lavados, amarelado.",
                    transform: make(LookParams(gain: [1.03, 1.0, 0.86], contrast: 0.9, shadow: [0.015, 0, 0.01], sat: 0.74, lift: 0.07, top: 0.93))),
+        LookPreset(id: "pb", name: "Preto e branco", detail: "Monocromático limpo, contraste natural.",
+                   transform: make(LookParams(contrast: 1.08, sat: 0))),
+        LookPreset(id: "noir", name: "Noir", detail: "Preto e branco duro, pretos profundos, de filme policial.",
+                   transform: make(LookParams(contrast: 1.38, sat: 0, top: 0.98))),
+        LookPreset(id: "sepia", name: "Sépia", detail: "Preto e branco envelhecido em tom marrom, de foto antiga.",
+                   transform: make(LookParams(contrast: 1.02, sat: 0, lift: 0.05, top: 0.95, finalGain: [1.07, 0.95, 0.78]))),
+        LookPreset(id: "anos70", name: "Anos 70", detail: "Retrô quente e desbotado, verdes puxando para o oliva.",
+                   transform: make(LookParams(gain: [1.06, 1.0, 0.85], contrast: 0.92, shadow: [0.02, 0.012, -0.01], sat: 0.85, lift: 0.06, top: 0.95))),
+        LookPreset(id: "polaroid", name: "Polaroid", detail: "Foto instantânea: sombras esverdeadas, luzes quentes, tudo um pouco lavado.",
+                   transform: make(LookParams(contrast: 0.95, shadow: [-0.01, 0.02, 0.02], highlight: [0.03, 0.02, -0.02], sat: 0.9, lift: 0.05, top: 0.96))),
+        LookPreset(id: "super8", name: "Super 8", detail: "Filme caseiro dos anos 60 e 70: quente, saturado e contrastado.",
+                   transform: make(LookParams(gain: [1.05, 1.0, 0.88], contrast: 1.15, sat: 1.1, lift: 0.04, top: 0.96, warmBoost: 0.2))),
+        LookPreset(id: "vhs", name: "VHS", detail: "Fita de vídeo: pouco contraste, cor exagerada, sombras arroxeadas.",
+                   transform: make(LookParams(contrast: 0.88, shadow: [0.02, -0.01, 0.035], sat: 1.15, lift: 0.06, top: 0.92))),
+        LookPreset(id: "bleach", name: "Bleach Bypass", detail: "Prata mantida no filme: pouca cor, muito contraste, de filme de guerra.",
+                   transform: make(LookParams(contrast: 1.3, sat: 0.4))),
+        LookPreset(id: "noite", name: "Noite americana", detail: "Transforma dia em noite: azul, escuro e sem saturação. Grave subexposto.",
+                   transform: make(LookParams(gain: [0.75, 0.85, 1.1], contrast: 1.1, sat: 0.5, top: 0.75))),
+        LookPreset(id: "golden", name: "Golden hour", detail: "Luz dourada de fim de tarde, pele quente.",
+                   transform: make(LookParams(gain: [1.08, 1.02, 0.88], sat: 1.08, warmBoost: 0.15))),
+        LookPreset(id: "cross", name: "Cross process", detail: "Revelação trocada: sombras azuladas, luzes amarelo-esverdeadas, cor forte.",
+                   transform: make(LookParams(contrast: 1.2, shadow: [-0.02, 0, 0.05], highlight: [0.03, 0.05, -0.06], sat: 1.15))),
     ]
 
     static func build(_ f: ([Float]) -> [Float], size: Int = 33) -> LUTData {

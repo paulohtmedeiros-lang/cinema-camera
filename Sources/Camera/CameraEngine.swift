@@ -526,6 +526,15 @@ final class CameraEngine: NSObject, ObservableObject {
         }
     }
 
+    var hasTorch: Bool { device?.hasTorch ?? false }
+
+    func setTorch(_ on: Bool) {
+        withDevice("a lanterna") { d in
+            guard d.hasTorch else { return }
+            if on, d.isTorchModeSupported(.on) { try d.setTorchModeOn(level: 0.6) } else if d.isTorchModeSupported(.off) { d.torchMode = .off }
+        }
+    }
+
     func setZoom(_ z: CGFloat, smooth: Bool = false) {
         withDevice("o zoom") { d in
             let v = min(max(z, d.minAvailableVideoZoomFactor), min(d.maxAvailableVideoZoomFactor, 10))

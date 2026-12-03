@@ -148,7 +148,7 @@ struct PanelView: View {
         ("Exposição", [.iso, .shutter, .ev]),
         ("Foco", [.focus, .zoom]),
         ("Cor", [.wb, .look]),
-        ("Monitor", [.peaking, .zebra, .histogram, .guides, .grid]),
+        ("Monitor", [.peaking, .zebra, .histogram, .guides, .grid, .more]),
         ("Som", [.audio]),
         ("Formato", [.format]),
     ]

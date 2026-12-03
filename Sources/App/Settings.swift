@@ -107,6 +107,11 @@ struct Prefs: Codable, Equatable {
     var mirrorFront: Bool = true
     var hints: Bool = true
     var uiMode: UIModeChoice = .full
+    var falseColor: Bool = false
+    var level: Bool = false
+    var desqueeze: Double = 1
+    var lockOrientation: Bool = false
+    var volumeRecord: Bool = true
 }
 
 // Guarda as preferências no aparelho. Se uma versão nova do app acrescentar

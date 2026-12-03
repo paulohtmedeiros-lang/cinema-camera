@@ -25,6 +25,8 @@ final class AppModel: ObservableObject {
     let audio = AudioMonitor()
     let library = MediaLibrary()
     let scopes = ScopesModel()
+    let level = LevelModel()
+    @Published var torchOn = false
     let recorder: Recorder
     let renderer: MonitorRenderer?
 
@@ -203,7 +205,11 @@ final class AppModel: ObservableObject {
         s.zebraThreshold = Float(p.zebraLevel) / 100
         s.mirror = engine.isFront && p.mirrorFront
         s.lutMix = Float(p.lookMix)
+        s.falseColor = p.falseColor
+        s.desqueeze = Float(p.desqueeze)
         r.settings = s
+        if p.lockOrientation != engine.rotationLocked && !isRecording { engine.setRotationLocked(p.lockOrientation) }
+        if p.level { level.start() } else { level.stop() }
         if p.lookID != appliedLookID {
             appliedLookID = p.lookID
             r.setLUT(currentLUT(p))
@@ -278,6 +284,11 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func toggleTorch() {
+        torchOn.toggle()
+        engine.setTorch(torchOn)
+    }
+
     func togglePause() {
         if recorder.state == .recording { recorder.pause() } else if recorder.state == .paused { recorder.resume() }
     }
@@ -338,7 +349,7 @@ final class AppModel: ObservableObject {
     private var pendingReason: String?
 
     private func recordingFinished(_ clip: ClipMeta, _ result: RecordResult) {
-        engine.setRotationLocked(false)
+        engine.setRotationLocked(settings.p.lockOrientation)
         if scheduledAt == nil { UIApplication.shared.isIdleTimerDisabled = false }
         let saved = library.finish(clip, result: result)
         currentClip = nil
