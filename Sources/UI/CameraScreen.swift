@@ -15,6 +15,7 @@ struct CameraScreen: View {
     @EnvironmentObject var settings: SettingsStore
     @State private var open: ControlID?
     @State private var sheet: SheetID?
+    @State private var showCrash = false
 
     var body: some View {
         GeometryReader { geo in
@@ -48,7 +49,11 @@ struct CameraScreen: View {
                 }
                 ToastStack()
             }
+            .sheet(isPresented: $showCrash) {
+                CrashReportView(text: app.lastCrash ?? "").preferredColorScheme(.dark)
+            }
         }
+        .onAppear { if app.lastCrash != nil { showCrash = true } }
         .sheet(item: $sheet) { s in
             Group {
                 switch s {
@@ -597,6 +602,36 @@ struct ToastStack: View {
         case .ok: return Theme.ok
         case .warn: return Theme.warning
         case .error: return Theme.record
+        }
+    }
+}
+
+
+// Aparece sozinho depois de o app fechar: mostra o motivo para tirar print e mandar.
+struct CrashReportView: View {
+    let text: String
+    @Environment(.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("O app fechou sozinho da última vez").font(.rounded(22, .bold))
+                    Text("Tire um print desta tela (e role para tirar mais, se tiver) e avise. Com isso dá para corrigir a causa exata.")
+                        .font(.rounded(15)).foregroundStyle(Theme.secondary)
+                    Text(text)
+                        .font(.system(size: 13, design: .monospaced))
+                        .textSelection(.enabled)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .padding(16)
+            }
+            .background(Theme.background)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fechar") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Copiar") { UIPasteboard.general.string = text } }
+            }
         }
     }
 }
