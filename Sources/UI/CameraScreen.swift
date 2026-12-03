@@ -610,7 +610,7 @@ struct ToastStack: View {
 // Aparece sozinho depois de o app fechar: mostra o motivo para tirar print e mandar.
 struct CrashReportView: View {
     let text: String
-    @Environment(.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView {
