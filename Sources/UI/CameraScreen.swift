@@ -323,6 +323,7 @@ struct Badges: View {
                 badge("Programada para \(d.formatted(date: .omitted, time: .shortened))")
             }
             if !engine.hasAudio || !settings.p.recordAudio { badge("Sem som", warn: true) }
+            if app.pcClients > 0 { badge("PC conectado") }
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

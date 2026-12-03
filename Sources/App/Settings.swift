@@ -112,6 +112,7 @@ struct Prefs: Codable, Equatable {
     var desqueeze: Double = 1
     var lockOrientation: Bool = false
     var volumeRecord: Bool = true
+    var pcMonitor: Bool = false
 }
 
 // Guarda as preferências no aparelho. Se uma versão nova do app acrescentar

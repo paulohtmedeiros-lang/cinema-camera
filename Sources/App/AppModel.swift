@@ -26,7 +26,15 @@ final class AppModel: ObservableObject {
     let library = MediaLibrary()
     let scopes = ScopesModel()
     let level = LevelModel()
+    let monitor = MonitorServer()
+    private let monitorEncoder = MonitorEncoder()
     @Published var torchOn = false
+    @Published var pcAddress: String?
+    @Published var pcClients = 0
+    @Published var pcError: String?
+    private var pcOn = false
+    private var pcStatusTimer: Timer?
+    private var audioRate: Double = 48_000
     let recorder: Recorder
     let renderer: MonitorRenderer?
 
@@ -64,7 +72,14 @@ final class AppModel: ObservableObject {
         renderer = MonitorRenderer.make()
         engine.sink = recorder
         engine.onVideoFrame = { [weak self] sb in self?.handleVideo(sb) }
-        engine.onAudioFrame = { [weak self] sb in self?.audio.process(sb) }
+        engine.onAudioFrame = { [weak self] sb in
+            guard let self else { return }
+            self.audio.process(sb)
+            if self.pcOn && self.monitor.wantsAudio, let (pcm, rate) = AudioMonitor.pcm16Mono(sb) {
+                self.audioRate = rate
+                self.monitor.pushAudio(pcm)
+            }
+        }
         engine.onInterruption = { [weak self] reason in self?.handleInterruption(reason) }
 
         settings.$p.sink { [weak self] p in self?.applyMonitor(p) }.store(in: &bag)
@@ -111,6 +126,7 @@ final class AppModel: ObservableObject {
             self.updateStatus()
             self.updateThermal()
             self.statusTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.updateStatus() }
+            if self.settings.p.pcMonitor { self.startPC() }
         }
     }
 
@@ -118,8 +134,10 @@ final class AppModel: ObservableObject {
         switch phase {
         case .background:
             if isRecording { stopRecording(reason: "A gravação foi encerrada porque o app saiu da tela. O vídeo foi salvo.") }
+            if pcOn { stopPC(keepPref: true) }
         case .active:
             if started { engine.resumeIfNeeded(); audio.refresh() }
+            if started && settings.p.pcMonitor && !pcOn { startPC() }
         default: break
         }
     }
@@ -136,6 +154,10 @@ final class AppModel: ObservableObject {
         }
         frameCount += 1
         if histogramOn && frameCount % 8 == 0 { computeHistogram(pb) }
+        // Monitor no PC: cerca de 15 quadros por segundo, só se algum PC estiver olhando
+        if pcOn && frameCount % 2 == 0 && monitor.wantsVideo {
+            monitorEncoder.encode(pb) { [weak self] jpeg in self?.monitor.pushFrame(jpeg) }
+        }
     }
 
     private func computeHistogram(_ pb: CVPixelBuffer) {
@@ -465,6 +487,112 @@ final class AppModel: ObservableObject {
     private func handleInterruption(_ reason: String) {
         if isRecording { stopRecording(reason: "\(reason) A gravação foi encerrada e salva.") }
         show(reason, .warn)
+    }
+
+    // MARK: monitor no PC
+
+    func setPCMonitor(_ on: Bool) {
+        settings.p.pcMonitor = on
+        if on { startPC() } else { stopPC(keepPref: false) }
+    }
+
+    func startPC() {
+        guard !pcOn else { return }
+        pcOn = true
+        pcError = nil
+        monitor.onCommand = { [weak self] cmd in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch cmd {
+                case "record": self.toggleRecord()
+                case "pause": self.togglePause()
+                case "stop": self.stopRecording(reason: nil)
+                default: break
+                }
+            }
+        }
+        monitor.onState = { [weak self] err, n in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.pcError = err
+                if n != self.pcClients {
+                    if n > self.pcClients { self.show("PC conectado ao monitor.", .ok) }
+                    self.pcClients = n
+                }
+                self.refreshPCAddress()
+            }
+        }
+        monitor.start()
+        refreshPCAddress()
+        pcStatusTimer?.invalidate()
+        pcStatusTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.publishPCStatus() }
+    }
+
+    func stopPC(keepPref: Bool) {
+        pcOn = false
+        pcStatusTimer?.invalidate()
+        pcStatusTimer = nil
+        monitor.stop()
+        pcClients = 0
+        if !keepPref { pcAddress = nil }
+    }
+
+    func refreshPCAddress() {
+        if let ip = MonitorServer.localIPv4() {
+            pcAddress = "http://\(ip):\(monitor.port)"
+        } else {
+            pcAddress = nil
+            pcError = "O iPhone não está num Wi-Fi. Conecte no mesmo roteador do PC."
+        }
+    }
+
+    private func publishPCStatus() {
+        let l = engine.live
+        let f = engine.format
+        let manual = l.exposureMode == .custom
+        let recState: String
+        switch recorder.state {
+        case .recording, .starting: recState = "recording"
+        case .paused: recState = "paused"
+        default: recState = "idle"
+        }
+        var focus = "AF"
+        switch l.focusMode {
+        case .continuousAutoFocus: focus = "AF-C"
+        case .autoFocus: focus = "AF-S"
+        case .locked: focus = "MF " + String(format: "%.2f", l.lensPosition).replacingOccurrences(of: ".", with: ",")
+        @unknown default: break
+        }
+        let lensName: String = engine.lenses.first(where: { $0.id == engine.lensID })?.name ?? "—"
+        let levels: [Double] = audio.levels.map { Double($0) }
+        let holds: [Double] = audio.holds.map { Double($0) }
+        let bat: String = battery >= 0 ? String(Int(battery * 100)) + "%" : "—"
+        let clipName: String = recorder.state == .idle ? nextName : (currentClip?.name ?? "")
+        let kelvin: Int = Int((l.temperature / 50).rounded() * 50)
+        let look: String = lookActive ? lookName(settings.p) : ""
+        let dict: [String: Any] = [
+            "rec": recState,
+            "tc": timecode(recorder.elapsed, fps: f.fps),
+            "clip": clipName,
+            "format": "\(f.resolution.label) · \(f.fps) qps",
+            "iso": "\(Int(l.iso))",
+            "isoAuto": !manual,
+            "shutter": shutterText(l.shutter, fps: f.fps, angle: settings.p.shutterAsAngle),
+            "shutterAuto": !manual,
+            "wb": String(kelvin) + "K",
+            "wbAuto": l.wbMode != .locked,
+            "focus": focus,
+            "lens": lensName,
+            "levels": levels,
+            "holds": holds,
+            "clipping": audio.clipping,
+            "battery": bat,
+            "free": "\(minutesLeft) min",
+            "dropped": recorder.droppedLive,
+            "look": look,
+            "sampleRate": audioRate,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: dict) { monitor.setStatus(data) }
     }
 
     // MARK: avisos

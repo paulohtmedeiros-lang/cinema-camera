@@ -17,6 +17,27 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
+                    Toggle("Mostrar no PC", isOn: Binding(get: { settings.p.pcMonitor }, set: { app.setPCMonitor($0) }))
+                    if settings.p.pcMonitor {
+                        if let addr = app.pcAddress {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Digite no navegador do PC:").font(.rounded(13)).foregroundStyle(Theme.secondary)
+                                Text(addr)
+                                    .font(.rounded(24, .bold))
+                                    .monospacedDigit()
+                                    .textSelection(.enabled)
+                                    .foregroundStyle(Theme.label)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        LabeledContent("PCs conectados", value: "\(app.pcClients)")
+                        if let e = app.pcError { Text(e).font(.rounded(13)).foregroundStyle(Theme.warning) }
+                    }
+                } header: { Text("Monitor no PC") } footer: {
+                    Text("O PC e o iPhone precisam estar no mesmo roteador (PC no cabo e iPhone no Wi-Fi da mesma casa funciona). No PC, abra o Chrome e digite o endereço acima. Lá aparecem a imagem, o som, os valores e os botões de gravar e pausar. Na primeira vez, o iPhone pede permissão para usar a rede local: toque em Permitir.")
+                }
+
+                Section {
                     Picker("Codec", selection: binding(\.codec)) {
                         ForEach(CodecChoice.allCases) { Text($0.label).tag($0) }
                     }

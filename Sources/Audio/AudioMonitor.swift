@@ -181,6 +181,49 @@ final class AudioMonitor: ObservableObject {
     }
 }
 
+extension AudioMonitor {
+    // Áudio para o Monitor no PC: 16 bits, mono (primeiro canal), na taxa original.
+    static func pcm16Mono(_ sb: CMSampleBuffer) -> (Data, Double)? {
+        guard let fmt = CMSampleBufferGetFormatDescription(sb),
+              let asbdPtr = CMAudioFormatDescriptionGetStreamBasicDescription(fmt) else { return nil }
+        let asbd = asbdPtr.pointee
+        let chCount = Int(asbd.mChannelsPerFrame)
+        let frames = CMSampleBufferGetNumSamples(sb)
+        guard chCount > 0, frames > 0 else { return nil }
+        let abl = AudioBufferList.allocate(maximumBuffers: chCount)
+        defer { free(abl.unsafeMutablePointer) }
+        var block: CMBlockBuffer?
+        let status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(
+            sb, bufferListSizeNeededOut: nil, bufferListOut: abl.unsafeMutablePointer,
+            bufferListSize: AudioBufferList.sizeInBytes(maximumBuffers: chCount),
+            blockBufferAllocator: nil, blockBufferMemoryAllocator: nil,
+            flags: kCMSampleBufferFlag_AudioBufferList_Assure16ByteAlignment, blockBufferOut: &block)
+        guard status == noErr, let first = abl.first, let mData = first.mData else { return nil }
+        let isFloat = (asbd.mFormatFlags & kAudioFormatFlagIsFloat) != 0
+        let nonInterleaved = (asbd.mFormatFlags & kAudioFormatFlagIsNonInterleaved) != 0
+        let stride = nonInterleaved ? 1 : max(1, Int(first.mNumberChannels))
+        let bits = Int(asbd.mBitsPerChannel)
+        var out = [Int16](repeating: 0, count: frames)
+        if isFloat && bits == 32 {
+            let p = mData.assumingMemoryBound(to: Float.self)
+            let n = min(frames, Int(first.mDataByteSize) / 4 / stride)
+            for i in 0..<n { out[i] = Int16(max(-1, min(1, p[i * stride])) * 32767) }
+        } else if bits == 16 {
+            let p = mData.assumingMemoryBound(to: Int16.self)
+            let n = min(frames, Int(first.mDataByteSize) / 2 / stride)
+            for i in 0..<n { out[i] = p[i * stride] }
+        } else if bits == 32 {
+            let p = mData.assumingMemoryBound(to: Int32.self)
+            let n = min(frames, Int(first.mDataByteSize) / 4 / stride)
+            for i in 0..<n { out[i] = Int16(truncatingIfNeeded: p[i * stride] >> 16) }
+        } else {
+            return nil
+        }
+        let data = out.withUnsafeBufferPointer { Data(buffer: $0) }
+        return (data, asbd.mSampleRate)
+    }
+}
+
 func meterFraction(_ db: Float) -> CGFloat {
     CGFloat(max(0, min(1, (db + 60) / 60)))
 }

@@ -32,6 +32,7 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         NSCameraUsageDescription: A câmera é usada para filmar.
         NSMicrophoneUsageDescription: O microfone grava o som dos seus vídeos.
+        NSLocalNetworkUsageDescription: Para mostrar a imagem e o som da câmera no navegador do seu computador (Monitor no PC).
         NSPhotoLibraryAddUsageDescription: Para salvar os clipes na Fotos quando você pedir.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
