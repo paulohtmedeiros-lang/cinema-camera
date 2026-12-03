@@ -359,8 +359,8 @@ final class CameraEngine: NSObject, ObservableObject {
     }
 
     private func applyRotation(_ angle: CGFloat) {
-        guard !rotationLocked else { return }
-        rotationAngle = angle
+        guard !rotationLocked, [0, 90, 180, 270].contains(Int(angle)) else { return }
+        if rotationAngle != angle { rotationAngle = angle }
         sessionQueue.async {
             if let conn = self.videoOutput.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
                 _ = ObjCCatch.run { conn.videoRotationAngle = angle }
@@ -380,8 +380,24 @@ final class CameraEngine: NSObject, ObservableObject {
         pollTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.poll() }
     }
 
+    // Lê na fila da sessão (a mesma que troca de lente), nunca no meio de uma troca.
     private func poll() {
-        guard let d = device else { return }
+        guard !polling else { return }
+        polling = true
+        sessionQueue.async {
+            var result: LiveState?
+            _ = ObjCCatch.run { result = self.readLive() }
+            DispatchQueue.main.async {
+                self.polling = false
+                if let s = result, s != self.live { self.live = s }
+            }
+        }
+    }
+
+    private var polling = false
+
+    private func readLive() -> LiveState? {
+        guard let d = device else { return nil }
         var s = LiveState()
         s.iso = d.iso
         s.shutter = d.exposureDuration.seconds
@@ -389,9 +405,18 @@ final class CameraEngine: NSObject, ObservableObject {
         s.minBias = d.minExposureTargetBias
         s.maxBias = d.maxExposureTargetBias
         s.lensPosition = d.lensPosition
-        let tt = d.temperatureAndTintValues(for: d.deviceWhiteBalanceGains)
-        s.temperature = tt.temperature
-        s.tint = tt.tint
+        // converter ganhos em Kelvin só vale com ganhos válidos (entre 1 e o máximo);
+        // fora disso o iOS lança exceção e o app fecharia
+        let g = d.deviceWhiteBalanceGains
+        let maxG = d.maxWhiteBalanceGain
+        if g.redGain >= 1, g.greenGain >= 1, g.blueGain >= 1, g.redGain <= maxG, g.greenGain <= maxG, g.blueGain <= maxG {
+            let tt = d.temperatureAndTintValues(for: g)
+            s.temperature = tt.temperature
+            s.tint = tt.tint
+        } else {
+            s.temperature = live.temperature
+            s.tint = live.tint
+        }
         s.zoom = d.videoZoomFactor
         s.minZoom = d.minAvailableVideoZoomFactor
         s.maxZoom = min(d.maxAvailableVideoZoomFactor, 10)
@@ -406,7 +431,7 @@ final class CameraEngine: NSObject, ObservableObject {
         s.canManualWB = d.isWhiteBalanceModeSupported(.locked) && d.isLockingWhiteBalanceWithCustomDeviceGainsSupported
         s.canFocusPoint = d.isFocusPointOfInterestSupported
         s.canExposurePoint = d.isExposurePointOfInterestSupported
-        if s != live { live = s }
+        return s
     }
 
     // MARK: controles manuais

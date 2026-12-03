@@ -119,6 +119,7 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         guard let cvTex, let tex = CVMetalTextureGetTexture(cvTex) else { return }
 
         let ds = view.drawableSize
+        guard ds.width > 1, ds.height > 1 else { return }
         let viewAspect = Float(ds.width / max(ds.height, 1))
         let bufAspect = Float(w) / Float(max(h, 1)) * max(settings.desqueeze, 1)
         var u = MonitorUniforms()

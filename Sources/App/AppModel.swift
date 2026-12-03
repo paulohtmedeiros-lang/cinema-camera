@@ -74,9 +74,13 @@ final class AppModel: ObservableObject {
                 self?.engine.notice = nil
             }
         }.store(in: &bag)
-        engine.$rotationAngle.removeDuplicates().sink { [weak self] angle in
+        engine.$rotationAngle.removeDuplicates().debounce(for: .milliseconds(400), scheduler: RunLoop.main).sink { [weak self] angle in
             guard let self else { return }
             self.audio.configureStereo(self.settings.p.stereo, rotationAngle: angle)
+        }.store(in: &bag)
+        engine.$isFront.removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in
+            guard let self else { return }
+            DispatchQueue.main.async { self.applyMonitor(self.settings.p) }
         }.store(in: &bag)
         library.$lastRecovered.filter { $0 > 0 }.sink { [weak self] n in
             self?.show(n == 1 ? "Uma gravação interrompida foi recuperada. Está na biblioteca." : "\(n) gravações interrompidas foram recuperadas.", .ok)

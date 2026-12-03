@@ -21,6 +21,10 @@ struct CameraScreen: View {
             let landscape = geo.size.width > geo.size.height
             ZStack {
                 Theme.background.ignoresSafeArea()
+                // botão de volume como disparador: criado uma vez só, fora do layout que gira
+                CaptureButtonListener(enabled: settings.p.volumeRecord) { app.toggleRecord() }
+                    .frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
                 if landscape {
                     VStack(spacing: 0) {
                         StatusBar(open: open, compact: false, onSelect: select)
@@ -235,9 +239,6 @@ struct Viewfinder: View {
                 }
                 GuidesOverlay(prefs: settings.p, videoSize: app.videoSize, focusPoint: app.focusPoint)
                 if settings.p.level { LevelOverlay().allowsHitTesting(false) }
-                CaptureButtonListener(enabled: settings.p.volumeRecord) { app.toggleRecord() }
-                    .frame(width: 1, height: 1)
-                    .allowsHitTesting(false)
 
                 // camada de toque: foco e pinça (fica abaixo da gaveta, para a gaveta rolar livre)
                 Color.clear

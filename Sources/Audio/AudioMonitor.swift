@@ -63,15 +63,29 @@ final class AudioMonitor: ObservableObject {
     }
 
     // Estéreo só existe no microfone embutido e precisa saber a orientação do aparelho.
+    private var lastStereo: Bool?
+    private var lastOrientation: Int?
+
     func configureStereo(_ on: Bool, rotationAngle: CGFloat) {
+        let key = Int(rotationAngle)
+        // só mexe no microfone quando algo mudou de verdade
+        if lastStereo == on && lastOrientation == key { return }
+        lastStereo = on
+        lastOrientation = key
         guard let (mic, src) = builtInStereoSource() else { return }
+        // só o microfone do próprio iPhone tem estéreo; com microfone externo, não mexe
         let s = AVAudioSession.sharedInstance()
+        if let cur = s.currentRoute.inputs.first, cur.portType != .builtInMic { return }
+        _ = ObjCCatch.run { self.applyStereo(on, key, mic, src, s) }
+        refresh()
+    }
+
+    private func applyStereo(_ on: Bool, _ key: Int, _ mic: AVAudioSessionPortDescription, _ src: AVAudioSessionDataSourceDescription, _ s: AVAudioSession) {
         do {
             try src.setPreferredPolarPattern(on ? .stereo : (src.supportedPolarPatterns?.first(where: { $0 != .stereo }) ?? .omnidirectional))
             try mic.setPreferredDataSource(src)
-            if s.currentRoute.inputs.first?.portType == .builtInMic || s.preferredInput == nil { try s.setPreferredInput(mic) }
             let orientation: AVAudioSession.StereoOrientation
-            switch Int(rotationAngle) {
+            switch key {
             case 0: orientation = .landscapeRight
             case 180: orientation = .landscapeLeft
             case 270: orientation = .portraitUpsideDown
@@ -79,7 +93,6 @@ final class AudioMonitor: ObservableObject {
             }
             try s.setPreferredInputOrientation(orientation)
         } catch { }
-        refresh()
     }
 
     func resetClip() {
