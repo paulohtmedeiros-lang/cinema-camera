@@ -3,6 +3,7 @@ import AVFoundation
 
 // Tela da câmera. Em pé ou deitado, a imagem ocupa o centro; valores em cima,
 // ferramentas de um lado e gravação do outro (ou embaixo, em pé).
+// Cada parte observa só o que precisa, para a tela não redesenhar à toa.
 
 enum SheetID: String, Identifiable {
     case library, settings, panel
@@ -22,9 +23,9 @@ struct CameraScreen: View {
                 Theme.background.ignoresSafeArea()
                 if landscape {
                     VStack(spacing: 0) {
-                        StatusBar(open: $open, compact: false, onSelect: select)
+                        StatusBar(open: open, compact: false, onSelect: select)
                         HStack(spacing: 0) {
-                            ToolRail(vertical: true, open: $open, onSelect: select)
+                            ToolRail(vertical: true, open: open, onSelect: select)
                                 .frame(width: 70)
                             Viewfinder(open: $open)
                             SideRail(vertical: true, sheet: $sheet)
@@ -33,9 +34,9 @@ struct CameraScreen: View {
                     }
                 } else {
                     VStack(spacing: 0) {
-                        StatusBar(open: $open, compact: true, onSelect: select)
+                        StatusBar(open: open, compact: true, onSelect: select)
                         Viewfinder(open: $open)
-                        ToolRail(vertical: false, open: $open, onSelect: select)
+                        ToolRail(vertical: false, open: open, onSelect: select)
                             .frame(height: 62)
                         SideRail(vertical: false, sheet: $sheet)
                             .frame(height: 112)
@@ -76,14 +77,11 @@ struct CameraScreen: View {
 // MARK: faixa de valores
 
 struct StatusBar: View {
-    @Binding var open: ControlID?
+    let open: ControlID?
     let compact: Bool
     let onSelect: (ControlID) -> Void
-    @EnvironmentObject var app: AppModel
     @EnvironmentObject var engine: CameraEngine
-    @EnvironmentObject var recorder: Recorder
     @EnvironmentObject var settings: SettingsStore
-    @EnvironmentObject var audio: AudioMonitor
 
     var body: some View {
         let l = engine.live
@@ -96,37 +94,23 @@ struct StatusBar: View {
             (.wb, l.wbMode == .locked ? "Balanço" : "Balanço auto", "\(Int((l.temperature / 50).rounded() * 50))K", l.wbMode == .locked),
             (.focus, "Foco", focusText(l), l.focusMode != .continuousAutoFocus),
         ]
-        let grid = VStack(spacing: 0) {
-            if compact { timecodeView.frame(height: 34) }
+        return VStack(spacing: 0) {
+            if compact { TimecodeView(compact: true).frame(height: 34) }
             HStack(spacing: 0) {
                 ForEach(cells, id: \.0) { c in
                     Button { onSelect(c.0) } label: { cell(label: c.1, value: c.2, manual: c.3, isOpen: open == c.0) }
                         .buttonStyle(.plain)
                 }
-                if !compact { timecodeView.frame(maxWidth: .infinity) }
-                Button { onSelect(.audio) } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 6) {
-                            Text("Áudio").font(.rounded(11)).foregroundStyle(open == .audio ? Theme.warning : Theme.secondary)
-                            if audio.clipping {
-                                Text("CLIP").font(.rounded(10, .bold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 4).background(Theme.record, in: RoundedRectangle(cornerRadius: 3))
-                            }
-                        }
-                        AudioMeters().frame(width: compact ? 56 : 86)
-                    }
-                    .padding(.horizontal, compact ? 8 : 12)
-                    .frame(maxHeight: .infinity)
-                }
-                .buttonStyle(.plain)
-                if !compact { deviceInfo }
+                if !compact { TimecodeView(compact: false).frame(maxWidth: .infinity) }
+                Button { onSelect(.audio) } label: { AudioCell(compact: compact, isOpen: open == .audio) }
+                    .buttonStyle(.plain)
+                if !compact { DeviceInfo() }
             }
             .frame(height: compact ? 46 : 52)
         }
-        return grid
-            .padding(.horizontal, 6)
-            .background(Theme.background)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+        .padding(.horizontal, 6)
+        .background(Theme.background)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
     }
 
     private func focusText(_ l: LiveState) -> String {
@@ -155,11 +139,18 @@ struct StatusBar: View {
         .frame(maxWidth: compact ? .infinity : nil, maxHeight: .infinity, alignment: .leading)
         .contentShape(Rectangle())
     }
+}
 
-    private var timecodeView: some View {
+struct TimecodeView: View {
+    let compact: Bool
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var recorder: Recorder
+    @EnvironmentObject var engine: CameraEngine
+
+    var body: some View {
         let rec = recorder.state == .recording
         let paused = recorder.state == .paused
-        return HStack(spacing: 8) {
+        HStack(spacing: 8) {
             Circle().fill(rec ? Theme.record : paused ? Theme.warning : Theme.surface3).frame(width: 8, height: 8)
             Text(timecode(recorder.elapsed, fps: engine.format.fps))
                 .font(.rounded(compact ? 19 : 22, .medium))
@@ -168,13 +159,39 @@ struct StatusBar: View {
             Text(recorder.state == .idle ? app.nextName : (app.currentClip?.name ?? ""))
                 .font(.rounded(12))
                 .foregroundStyle(Theme.secondary)
+                .lineLimit(1)
             if recorder.droppedLive > 0 {
                 Text("\(recorder.droppedLive) perdidos").font(.rounded(11)).foregroundStyle(Theme.warning)
             }
         }
     }
+}
 
-    private var deviceInfo: some View {
+struct AudioCell: View {
+    let compact: Bool
+    let isOpen: Bool
+    @EnvironmentObject var audio: AudioMonitor
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text("Áudio").font(.rounded(11)).foregroundStyle(isOpen ? Theme.warning : Theme.secondary)
+                if audio.clipping {
+                    Text("CLIP").font(.rounded(10, .bold)).foregroundStyle(.white)
+                        .padding(.horizontal, 4).background(Theme.record, in: RoundedRectangle(cornerRadius: 3))
+                }
+            }
+            AudioMeters().frame(width: compact ? 56 : 86)
+        }
+        .padding(.horizontal, compact ? 8 : 12)
+        .frame(maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+}
+
+struct DeviceInfo: View {
+    @EnvironmentObject var app: AppModel
+    var body: some View {
         HStack(spacing: 14) {
             if app.thermal == .serious || app.thermal == .critical {
                 Image(systemName: "thermometer.high").foregroundStyle(app.thermal == .critical ? Theme.record : Theme.warning)
@@ -201,10 +218,7 @@ struct StatusBar: View {
 struct Viewfinder: View {
     @Binding var open: ControlID?
     @EnvironmentObject var app: AppModel
-    @EnvironmentObject var engine: CameraEngine
     @EnvironmentObject var settings: SettingsStore
-    @EnvironmentObject var scopes: ScopesModel
-    @EnvironmentObject var recorder: Recorder
     @State private var pinchStart: CGFloat?
 
     var body: some View {
@@ -216,8 +230,32 @@ struct Viewfinder: View {
                 } else {
                     Text("Este aparelho não conseguiu iniciar o monitor.").foregroundStyle(Theme.secondary)
                 }
-                GuidesOverlay(prefs: settings.p, videoSize: scopes.videoSize, focusPoint: app.focusPoint)
-                badges
+                GuidesOverlay(prefs: settings.p, videoSize: app.videoSize, focusPoint: app.focusPoint)
+
+                // camada de toque: foco e pinça (fica abaixo da gaveta, para a gaveta rolar livre)
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(
+                        SpatialTapGesture().onEnded { v in
+                            if open != nil {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { open = nil }
+                                return
+                            }
+                            let img = Guides.contentRect(in: geo.size, video: app.videoSize)
+                            guard img.contains(v.location) else { return }
+                            app.tapFocus(at: CGPoint(x: (v.location.x - img.minX) / img.width, y: (v.location.y - img.minY) / img.height))
+                        }
+                    )
+                    .simultaneousGesture(
+                        MagnifyGesture()
+                            .onChanged { v in
+                                if pinchStart == nil { pinchStart = app.engine.live.zoom }
+                                app.engine.setZoom((pinchStart ?? 1) * v.magnification)
+                            }
+                            .onEnded { _ in pinchStart = nil }
+                    )
+
+                Badges().allowsHitTesting(false)
                 if settings.p.histogram {
                     HistogramView()
                         .frame(width: 150, height: 58)
@@ -234,43 +272,35 @@ struct Viewfinder: View {
                         .allowsHitTesting(false)
                 }
                 if let o = open {
-                    Drawer(id: o, close: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { open = nil } })
-                        .frame(maxWidth: 540)
+                    Drawer(id: o, maxContentHeight: max(140, geo.size.height - 110),
+                           close: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { open = nil } })
+                        .frame(maxWidth: 560)
                         .padding(10)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-            }
-            .contentShape(Rectangle())
-            .gesture(
-                SpatialTapGesture().onEnded { v in
-                    if open != nil {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { open = nil }
-                        return
-                    }
-                    let img = Guides.contentRect(in: geo.size, video: scopes.videoSize)
-                    guard img.contains(v.location) else { return }
-                    app.tapFocus(at: CGPoint(x: (v.location.x - img.minX) / img.width, y: (v.location.y - img.minY) / img.height))
-                }
-            )
-            .simultaneousGesture(
-                MagnifyGesture()
-                    .onChanged { v in
-                        if pinchStart == nil { pinchStart = engine.live.zoom }
-                        engine.setZoom((pinchStart ?? 1) * v.magnification)
-                    }
-                    .onEnded { _ in pinchStart = nil }
-            )
-            .overlay {
-                if recorder.state == .recording {
-                    Rectangle().stroke(Theme.record, lineWidth: 2).allowsHitTesting(false)
-                }
+                RecordingFrame().allowsHitTesting(false)
             }
         }
         .clipped()
     }
+}
 
-    private var badges: some View {
+struct RecordingFrame: View {
+    @EnvironmentObject var recorder: Recorder
+    var body: some View {
+        if recorder.state == .recording {
+            Rectangle().stroke(Theme.record, lineWidth: 2)
+        }
+    }
+}
+
+struct Badges: View {
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var settings: SettingsStore
+    @EnvironmentObject var engine: CameraEngine
+
+    var body: some View {
         HStack(spacing: 6) {
             if app.lookActive {
                 badge(settings.p.recordLook ? "Look gravado: \(app.lookName(settings.p))" : "Look no monitor: \(app.lookName(settings.p))", warn: settings.p.recordLook)
@@ -283,7 +313,6 @@ struct Viewfinder: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .allowsHitTesting(false)
     }
 
     private func badge(_ t: String, warn: Bool = false) -> some View {
@@ -325,10 +354,17 @@ struct HistogramView: View {
     }
 }
 
+private struct ContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 struct Drawer: View {
     let id: ControlID
+    let maxContentHeight: CGFloat
     let close: () -> Void
     @EnvironmentObject var settings: SettingsStore
+    @State private var contentHeight: CGFloat = 120
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -337,6 +373,7 @@ struct Drawer: View {
                 Spacer()
                 Button { settings.p.hints.toggle() } label: {
                     Image(systemName: settings.p.hints ? "info.circle.fill" : "info.circle").font(.system(size: 18))
+                        .frame(width: 34, height: 34)
                 }
                 .foregroundStyle(Theme.secondary)
                 Button(action: close) {
@@ -345,12 +382,18 @@ struct Drawer: View {
                 }
                 .foregroundStyle(Theme.label)
             }
-            if settings.p.hints { Hint(text: id.explain) }
-            ViewThatFits(in: .vertical) {
-                ControlContent(id: id)
-                ScrollView(showsIndicators: false) { ControlContent(id: id) }
+            // a gaveta tem a altura do conteúdo; se não couber, rola
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if settings.p.hints { Hint(text: id.explain) }
+                    ControlContent(id: id)
+                }
+                .padding(.bottom, 4)
+                .background(GeometryReader { g in Color.clear.preference(key: ContentHeightKey.self, value: g.size.height) })
             }
-            .frame(maxHeight: 320)
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(max(contentHeight, 60), maxContentHeight))
+            .onPreferenceChange(ContentHeightKey.self) { contentHeight = $0 }
         }
         .padding(16)
         .background(Theme.surface.opacity(0.97), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -362,11 +405,10 @@ struct Drawer: View {
 
 struct ToolRail: View {
     let vertical: Bool
-    @Binding var open: ControlID?
+    let open: ControlID?
     let onSelect: (ControlID) -> Void
     @EnvironmentObject var settings: SettingsStore
     @EnvironmentObject var app: AppModel
-    @EnvironmentObject var engine: CameraEngine
 
     var body: some View {
         let p = settings.p
@@ -374,19 +416,19 @@ struct ToolRail: View {
             (.peaking, "scope", "Peaking", p.peaking),
             (.zebra, "circle.lefthalf.filled", "Zebra", p.zebra),
             (.histogram, "chart.bar.xaxis", "Histog.", p.histogram),
-            (.guides, "aspectratio", "Guias", p.guideID != "off" || p.grid != .none || p.safeAreas),
+            (.guides, "aspectratio", "Guias", p.guideID != "off"),
+            (.grid, "squareshape.split.3x3", "Grade", p.grid != .none || p.safeAreas),
             (.look, "camera.filters", "Look", app.lookActive),
-            (.zoom, "plus.magnifyingglass", "Zoom", engine.live.zoom > engine.live.minZoom + 0.05),
         ]
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 4))
-        layout {
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
             ForEach(items, id: \.0) { item in
                 Button { onSelect(item.0) } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: item.1).font(.system(size: 18, weight: .medium))
+                    VStack(spacing: 2) {
+                        Image(systemName: item.1).font(.system(size: 17, weight: .medium))
                         Text(item.2).font(.rounded(10, .medium)).lineLimit(1)
                     }
-                    .frame(width: vertical ? 56 : nil, height: vertical ? 52 : 50)
+                    .frame(width: vertical ? 56 : nil, height: vertical ? 46 : 50)
                     .frame(maxWidth: vertical ? nil : .infinity)
                     .foregroundStyle(item.3 ? Color.black : (open == item.0 ? Theme.warning : Theme.label))
                     .background(item.3 ? Theme.label : Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -414,7 +456,7 @@ struct SideRail: View {
 
     var body: some View {
         let main = vertical ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 0))
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             lenses
             main {
                 if !vertical { Spacer() }
@@ -425,7 +467,7 @@ struct SideRail: View {
                 if recorder.state == .recording || recorder.state == .paused {
                     smallButton(recorder.state == .paused ? "play.fill" : "pause.fill", recorder.state == .paused ? "Continuar" : "Pausar") { app.togglePause() }
                 } else {
-                    smallButton("slider.horizontal.3", settings.p.uiMode == .panel ? "Painel" : "Painel") { sheet = .panel }
+                    smallButton("slider.horizontal.3", "Painel") { sheet = .panel }
                 }
                 if !vertical { Spacer() }
                 smallButton("gearshape", "Ajustes") { sheet = .settings }
@@ -535,6 +577,7 @@ struct ToastStack: View {
         .padding(.top, 60)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(!app.toasts.isEmpty)
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: app.toasts)
     }
 

@@ -39,7 +39,10 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
     private var lutSize: Float = 2
     private var hasLUT = false
     private let start = CACurrentMediaTime()
-    var settings = MonitorSettings()
+    var settings = MonitorSettings() { didSet { dirty = true } }
+    private var frameID = 0
+    private var drawnID = -1
+    private var dirty = true
 
     static func make() -> MonitorRenderer? {
         guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue(), let lib = dev.makeDefaultLibrary() else { return nil }
@@ -63,6 +66,7 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
     func push(_ pb: CVPixelBuffer) {
         lock.lock()
         latest = pb
+        frameID &+= 1
         lock.unlock()
     }
 
@@ -86,6 +90,7 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         lutSize = Float(l.size)
         hasLUT = lut != nil
         lock.unlock()
+        dirty = true
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -96,7 +101,12 @@ final class MonitorRenderer: NSObject, MTKViewDelegate {
         let lutTex = lutTexture
         let lSize = lutSize
         let useLUT = hasLUT
+        let fid = frameID
         lock.unlock()
+        // só redesenha quando chega quadro novo ou um ajuste muda (economiza bateria e calor)
+        if fid == drawnID && !dirty { return }
+        drawnID = fid
+        dirty = false
         guard let pb, let cache, let lutTex,
               let drawable = view.currentDrawable, let pass = view.currentRenderPassDescriptor,
               let cmd = queue.makeCommandBuffer() else { return }

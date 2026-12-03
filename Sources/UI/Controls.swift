@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // (modo completo) e no Painel de controles (com as explicações sempre visíveis).
 
 enum ControlID: String, Identifiable, CaseIterable {
-    case format, iso, shutter, ev, wb, focus, zoom, audio, peaking, zebra, histogram, guides, look
+    case format, iso, shutter, ev, wb, focus, zoom, audio, peaking, zebra, histogram, guides, grid, look
     var id: String { rawValue }
 
     var title: String {
@@ -23,6 +23,7 @@ enum ControlID: String, Identifiable, CaseIterable {
         case .zebra: return "Zebra"
         case .histogram: return "Histograma"
         case .guides: return "Enquadramento"
+        case .grid: return "Grade"
         case .look: return "Look"
         }
     }
@@ -41,6 +42,7 @@ enum ControlID: String, Identifiable, CaseIterable {
         case .zebra: return "Listras sobre o que passa do limite de exposição. Em 95–100% mostra o que vai estourar e perder detalhe."
         case .histogram: return "Distribuição da luz: à esquerda as sombras, à direita as altas luzes. Barra vermelha à direita é parte estourada; azul à esquerda, pretos sem detalhe."
         case .guides: return "Linhas da proporção final do filme sobre a imagem. Não mudam o arquivo; para gerar o recorte, use Exportar na biblioteca."
+        case .grid: return "Linhas para compor a cena. Terços: coloque o assunto nos cruzamentos. Proporção áurea: parecida, um pouco mais perto do centro. As linhas só aparecem no monitor."
         case .look: return "Aparência de cor no monitor. O arquivo sai com a imagem original da câmera, pronta para corrigir na edição, a não ser que você ligue \"Gravar com o look\"."
         }
     }
@@ -65,6 +67,7 @@ struct ControlContent: View {
             case .zebra: ZebraControl()
             case .histogram: Toggle("Mostrar histograma", isOn: $settings.p.histogram).tint(Theme.accent)
             case .guides: GuidesControl()
+            case .grid: GridControl()
             case .look: LookControl()
             }
         }
@@ -484,9 +487,61 @@ struct GuidesControl: View {
         }
         Caption("Escurecer fora da guia")
         Slider(value: $settings.p.guideOpacity, in: 0...1).tint(Theme.accent)
-        Caption("Grade")
-        Segmented(options: GridChoice.allCases.map { ($0, $0.label) }, selection: settings.p.grid) { settings.p.grid = $0 }
+        Hint(text: "A grade (terços, áurea e outras) fica no botão Grade.")
+    }
+}
+
+struct GridControl: View {
+    @EnvironmentObject var settings: SettingsStore
+    private let columns = [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)]
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 6) {
+            ForEach(GridChoice.allCases) { g in
+                Button { settings.p.grid = g } label: {
+                    HStack(spacing: 8) {
+                        GridIcon(kind: g).frame(width: 30, height: 20)
+                        Text(g.label).font(.rounded(14, .medium)).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .foregroundStyle(settings.p.grid == g ? Color.black : Theme.label)
+                    .background(settings.p.grid == g ? Theme.label : Theme.surface2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
         Toggle("Áreas seguras (ação 93% e título 90%)", isOn: $settings.p.safeAreas).tint(Theme.accent)
+    }
+}
+
+// Desenho pequeno de cada grade, para reconhecer sem ler.
+struct GridIcon: View {
+    let kind: GridChoice
+    var body: some View {
+        Canvas { ctx, size in
+            let r = CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1)
+            ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .foreground, lineWidth: 1)
+            var p = Path()
+            func cross(_ f: CGFloat) {
+                p.move(to: CGPoint(x: r.minX + r.width * f, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + r.width * f, y: r.maxY))
+                p.move(to: CGPoint(x: r.minX, y: r.minY + r.height * f)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + r.height * f))
+            }
+            switch kind {
+            case .none: break
+            case .thirds: cross(1 / 3); cross(2 / 3)
+            case .golden: cross(0.382); cross(0.618)
+            case .quarters: cross(0.25); cross(0.5); cross(0.75)
+            case .diagonals:
+                p.move(to: CGPoint(x: r.minX, y: r.minY)); p.addLine(to: CGPoint(x: r.maxX, y: r.maxY))
+                p.move(to: CGPoint(x: r.maxX, y: r.minY)); p.addLine(to: CGPoint(x: r.minX, y: r.maxY))
+            case .crosshair:
+                p.move(to: CGPoint(x: r.midX - 4, y: r.midY)); p.addLine(to: CGPoint(x: r.midX + 4, y: r.midY))
+                p.move(to: CGPoint(x: r.midX, y: r.midY - 4)); p.addLine(to: CGPoint(x: r.midX, y: r.midY + 4))
+            }
+            ctx.stroke(p, with: .foreground, lineWidth: 1)
+        }
     }
 }
 

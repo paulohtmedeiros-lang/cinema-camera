@@ -69,7 +69,7 @@ struct Dial: View {
             .frame(height: 48)
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 0)
+                DragGesture(minimumDistance: 2)
                     .onChanged { g in
                         guard !disabled, !values.isEmpty else { return }
                         if dragStart == nil { dragStart = position; haptic.prepare() }

@@ -87,8 +87,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Button("Ver o que este iPhone libera") { showDiag = true }
-                } header: { Text("Diagnóstico") }
+                    Button(app.lastCrash != nil ? "Ver diagnóstico e o motivo da última falha" : "Ver o que este iPhone libera") { showDiag = true }
+                } header: { Text("Diagnóstico") } footer: {
+                    if app.lastCrash != nil { Text("O app fechou sozinho da última vez. Abra, toque em Copiar e mande o texto para correção.") }
+                }
 
                 Section {
                     Text("Cinema Camera 1.0").foregroundStyle(Theme.secondary)
@@ -97,7 +99,13 @@ struct SettingsView: View {
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fechar") { dismiss() } } }
-            .sheet(isPresented: $showDiag) { DiagnosticsView(text: engine.diagnostics()).preferredColorScheme(.dark) }
+            .sheet(isPresented: $showDiag) { DiagnosticsView(text: (app.lastCrash.map { "ÚLTIMA VEZ QUE O APP FECHOU SOZINHO
+
+($0)
+
+────────
+
+" } ?? "") + engine.diagnostics()).preferredColorScheme(.dark) }
         }
     }
 
@@ -140,7 +148,7 @@ struct PanelView: View {
         ("Exposição", [.iso, .shutter, .ev]),
         ("Foco", [.focus, .zoom]),
         ("Cor", [.wb, .look]),
-        ("Monitor", [.peaking, .zebra, .histogram, .guides]),
+        ("Monitor", [.peaking, .zebra, .histogram, .guides, .grid]),
         ("Som", [.audio]),
         ("Formato", [.format]),
     ]

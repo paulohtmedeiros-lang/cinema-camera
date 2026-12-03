@@ -3,6 +3,10 @@ import SwiftUI
 @main
 struct CinemaCameraApp: App {
     @StateObject private var app = AppModel()
+
+    init() {
+        CrashLog.install()
+    }
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {

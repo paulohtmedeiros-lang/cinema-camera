@@ -44,6 +44,8 @@ final class AppModel: ObservableObject {
     @Published var customLUTs: [LUTFile] = []
     @Published var focusPoint: CGPoint?
     @Published var currentClip: ClipMeta?
+    @Published var videoSize = CGSize(width: 9, height: 16)
+    @Published var lastCrash: String? = CrashLog.lastCrash()
 
     private var bag = Set<AnyCancellable>()
     private var frameCount = 0
@@ -56,6 +58,7 @@ final class AppModel: ObservableObject {
 
     init() {
         recorder = Recorder(queue: engine.captureQueue)
+        CrashLog.clear() // o texto da última falha já foi lido em lastCrash
         renderer = MonitorRenderer.make()
         engine.sink = recorder
         engine.onVideoFrame = { [weak self] sb in self?.handleVideo(sb) }
@@ -63,7 +66,12 @@ final class AppModel: ObservableObject {
         engine.onInterruption = { [weak self] reason in self?.handleInterruption(reason) }
 
         settings.$p.sink { [weak self] p in self?.applyMonitor(p) }.store(in: &bag)
-        engine.$notice.compactMap { $0 }.sink { [weak self] m in self?.show(m, .warn); self?.engine.notice = nil }.store(in: &bag)
+        engine.$notice.compactMap { $0 }.sink { [weak self] m in
+            DispatchQueue.main.async {
+                self?.show(m, .warn)
+                self?.engine.notice = nil
+            }
+        }.store(in: &bag)
         engine.$rotationAngle.removeDuplicates().sink { [weak self] angle in
             guard let self else { return }
             self.audio.configureStereo(self.settings.p.stereo, rotationAngle: angle)
@@ -87,6 +95,9 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.started = true
             if let msg { self.show(msg, .warn) }
+            if self.lastCrash != nil {
+                self.show("O app fechou sozinho da última vez. O motivo ficou salvo em Ajustes > Diagnóstico: copie e me mande.", .warn)
+            }
             self.audio.refresh()
             self.audio.configureStereo(self.settings.p.stereo, rotationAngle: self.engine.rotationAngle)
             self.refreshNextName(force: true)
@@ -115,10 +126,10 @@ final class AppModel: ObservableObject {
         let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
         if size != lastVideoSize {
             lastVideoSize = size
-            DispatchQueue.main.async { self.scopes.videoSize = size }
+            DispatchQueue.main.async { self.scopes.videoSize = size; self.videoSize = size }
         }
         frameCount += 1
-        if histogramOn && frameCount % 5 == 0 { computeHistogram(pb) }
+        if histogramOn && frameCount % 8 == 0 { computeHistogram(pb) }
     }
 
     private func computeHistogram(_ pb: CVPixelBuffer) {

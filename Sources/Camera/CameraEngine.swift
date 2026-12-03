@@ -285,21 +285,31 @@ final class CameraEngine: NSObject, ObservableObject {
             session.commitConfiguration()
             return "Formato indisponível."
         }
-        do {
-            try dev.lockForConfiguration()
-            dev.activeFormat = fmt
-            let d = CMTime(value: 1, timescale: CMTimeScale(fps))
-            dev.activeVideoMinFrameDuration = d
-            dev.activeVideoMaxFrameDuration = d
-            if fmt.supportedColorSpaces.contains(.sRGB) { dev.activeColorSpace = .sRGB }
-            if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
-            if dev.isExposureModeSupported(.continuousAutoExposure) { dev.exposureMode = .continuousAutoExposure }
-            if dev.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { dev.whiteBalanceMode = .continuousAutoWhiteBalance }
-            dev.isSubjectAreaChangeMonitoringEnabled = false
-            dev.unlockForConfiguration()
-        } catch {
+        var lockError: Error?
+        let formatException = ObjCCatch.run {
+            do {
+                try dev.lockForConfiguration()
+                dev.activeFormat = fmt
+                let d = CMTime(value: 1, timescale: CMTimeScale(fps))
+                dev.activeVideoMinFrameDuration = d
+                dev.activeVideoMaxFrameDuration = d
+                if fmt.supportedColorSpaces.contains(.sRGB) { dev.activeColorSpace = .sRGB }
+                if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
+                if dev.isExposureModeSupported(.continuousAutoExposure) { dev.exposureMode = .continuousAutoExposure }
+                if dev.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) { dev.whiteBalanceMode = .continuousAutoWhiteBalance }
+                dev.isSubjectAreaChangeMonitoringEnabled = false
+                dev.unlockForConfiguration()
+            } catch {
+                lockError = error
+            }
+        }
+        if let formatException {
             session.commitConfiguration()
-            return "A câmera recusou o formato: \(error.localizedDescription)"
+            return "A câmera recusou o formato (\(formatException))."
+        }
+        if let lockError {
+            session.commitConfiguration()
+            return "A câmera recusou o formato: \(lockError.localizedDescription)"
         }
 
         var stab: [StabilizationChoice] = [.off]
@@ -308,12 +318,13 @@ final class CameraEngine: NSObject, ObservableObject {
         if let conn = videoOutput.connection(with: .video) {
             if conn.isVideoStabilizationSupported {
                 let choice = stab.contains(prefs.stabilization) ? prefs.stabilization : (stab.last ?? .off)
-                conn.preferredVideoStabilizationMode = choice.mode
-                activeStab = choice
+                if ObjCCatch.run({ conn.preferredVideoStabilizationMode = choice.mode }) == nil { activeStab = choice }
             }
             if conn.isVideoMirroringSupported {
-                conn.automaticallyAdjustsVideoMirroring = false
-                conn.isVideoMirrored = false
+                _ = ObjCCatch.run {
+                    conn.automaticallyAdjustsVideoMirroring = false
+                    conn.isVideoMirrored = false
+                }
             }
         }
         session.commitConfiguration()
@@ -352,7 +363,7 @@ final class CameraEngine: NSObject, ObservableObject {
         rotationAngle = angle
         sessionQueue.async {
             if let conn = self.videoOutput.connection(with: .video), conn.isVideoRotationAngleSupported(angle) {
-                conn.videoRotationAngle = angle
+                _ = ObjCCatch.run { conn.videoRotationAngle = angle }
             }
         }
     }
@@ -366,7 +377,7 @@ final class CameraEngine: NSObject, ObservableObject {
 
     private func startPolling() {
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in self?.poll() }
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in self?.poll() }
     }
 
     private func poll() {
@@ -403,12 +414,20 @@ final class CameraEngine: NSObject, ObservableObject {
     private func withDevice(_ what: String, _ body: @escaping (AVCaptureDevice) throws -> Void) {
         sessionQueue.async {
             guard let d = self.device else { return }
-            do {
-                try d.lockForConfiguration()
-                defer { d.unlockForConfiguration() }
-                try body(d)
-            } catch {
-                DispatchQueue.main.async { self.notice = "A câmera recusou \(what): \(error.localizedDescription)" }
+            var swiftError: Error?
+            var locked = false
+            let exception = ObjCCatch.run {
+                do {
+                    try d.lockForConfiguration()
+                    locked = true
+                    try body(d)
+                } catch {
+                    swiftError = error
+                }
+            }
+            if locked { d.unlockForConfiguration() }
+            if let msg = exception ?? swiftError?.localizedDescription {
+                DispatchQueue.main.async { self.notice = "A câmera recusou \(what): \(msg)" }
             }
         }
     }
