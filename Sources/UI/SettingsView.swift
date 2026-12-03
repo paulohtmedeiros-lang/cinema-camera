@@ -99,14 +99,14 @@ struct SettingsView: View {
             .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fechar") { dismiss() } } }
-            .sheet(isPresented: $showDiag) { DiagnosticsView(text: (app.lastCrash.map { "ÚLTIMA VEZ QUE O APP FECHOU SOZINHO
-
-($0)
-
-────────
-
-" } ?? "") + engine.diagnostics()).preferredColorScheme(.dark) }
+            .sheet(isPresented: $showDiag) { DiagnosticsView(text: diagnosticsText()).preferredColorScheme(.dark) }
         }
+    }
+
+    private func diagnosticsText() -> String {
+        var t = ""
+        if let c = app.lastCrash { t = "ÚLTIMA VEZ QUE O APP FECHOU SOZINHO\n\n" + c + "\n\n--------\n\n" }
+        return t + engine.diagnostics()
     }
 
     private func binding<T>(_ kp: WritableKeyPath<Prefs, T>, reconfigure: Bool = false) -> Binding<T> {
